@@ -1,0 +1,4 @@
+# OPPO A11x (PCHM30 / SM6125) 8MP Rear Camera (Hynix HI-846)
+facing = "back"
+role = "main"
+rotation = 90

@@ -1,0 +1,1615 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * OPPO A11 / A11x (PCHM30, board 19021, pcbVersion 40) — Linux 6.12 Mainline / GKI DTS
+ * Stage 2 Bootable Bring-up Configuration
+ *
+ * Verified directly against live PCHM30 hardware snapshot (5b6c7899):
+ *   - ABL IDs    : qcom,msm-id=<394 0x10000>, qcom,board-id=<34 0>, oppo,dtsi_no=<19021>
+ *   - Reserved   : Exact live /proc/iomem holes (TZ 0x46200000+0x3c00000, PIL 0x6ab00000..0x78317000)
+ *   - pstore     : ramoops@62000000 (4 MiB)
+ *   - Splash FB  : simple-framebuffer@5c000000 (720x1600, a8r8g8b8)
+ *   - Storage    : SKhynix UFS (4804000.ufshc, vcc=l24, vccq2=l11, phy=l4/l10)
+ *   - USB ADB    : DWC3 (4e00000.ssusb, peripheral mode, qusb2phy=l7/l10/l15)
+ */
+
+/dts-v1/;
+
+#include <dt-bindings/clock/qcom,sm6125-gpucc.h>
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/input/gpio-keys.h>
+#include <dt-bindings/pinctrl/qcom,pmic-gpio.h>
+#include <dt-bindings/soc/qcom,apr.h>
+#include <dt-bindings/sound/qcom,q6afe.h>
+#include <dt-bindings/sound/qcom,q6asm.h>
+#include "sm6125.dtsi"
+#include "pm6125.dtsi"
+#include "pmi632.dtsi"
+
+/ {
+	model = "OPPO A11x (PCHM30 / 19021)";
+	compatible = "oppo,pchm30", "qcom,trinket-idp", "qcom,sm6125";
+	chassis-type = "handset";
+
+	/* Live-verified Qualcomm SM6125 + OPPO PCHM30 (19021) ABL matching IDs */
+	qcom,msm-id = <394 0x10000>;
+	qcom,board-id = <34 0>;
+	oppo,dtsi_no = <19021>;
+
+	aliases {
+		serial1 = &uart9;
+	};
+
+	firmware {
+		android {
+			compatible = "android,firmware";
+			boot_devices = "soc/4804000.ufshc,soc/4744000.sdhci";
+
+			vbmeta {
+				compatible = "android,vbmeta";
+				parts = "vbmeta,boot,dtbo";
+			};
+		};
+	};
+
+	chosen {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+		stdout-path = "serial0:115200n8";
+
+		/* Early bootloader splash framebuffer (verified cont_splash_region@5c000000) */
+		framebuffer0: framebuffer@5c000000 {
+			compatible = "simple-framebuffer";
+			reg = <0x0 0x5c000000 0x0 (1600 * 720 * 4)>;
+			width = <720>;
+			height = <1600>;
+			stride = <(720 * 4)>;
+			format = "a8r8g8b8";
+		};
+	};
+
+	/* Delete zero-size upstream stub; ABL populates real /memory dynamically */
+	/delete-node/ memory@40000000;
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		/* Remove shifted/unused upstream SM6125 nodes that do NOT match PCHM30 /proc/iomem */
+		/delete-node/ memory@4ab00000;
+		/delete-node/ memory@4b000000;
+		/delete-node/ memory@52e00000;
+		/delete-node/ memory@53300000;
+		/delete-node/ memory@53500000;
+		/delete-node/ memory@55300000;
+		/delete-node/ memory@57100000;
+		/delete-node/ memory@57110000;
+		/delete-node/ memory@57115000;
+		/delete-node/ memory@5f800000;
+		/delete-node/ memory@f3000000;
+		/delete-node/ memory@f3400000;
+		/delete-node/ memory@13fc00000;
+
+		/* Live-verified pstore/ramoops window aligned to OPPO Run 152 console-ramoops offset (0x6217effd):
+		 * Run 152 has extra devinfo-size=0x1000, so using size 0x3ff000 makes dump_mem_sz=0x17f000 (5 dumps)
+		 * placing console-ramoops-0 at the EXACT same physical address 0x6217effd!
+		 */
+		pstore_mem: ramoops@62000000 {
+			compatible = "ramoops";
+			reg = <0x0 0x62000000 0x0 0x400000>;
+			record-size = <0x40000>;
+			console-size = <0x40000>;
+			ftrace-size = <0x40000>;
+			pmsg-size = <0x200000>;
+			ecc-size = <0>;
+		};
+
+		/* Live-verified OPPO XBL/UEFI kboot log region */
+		kboot_uboot_logmem: kboot-log@62500000 {
+			reg = <0x0 0x62500000 0x0 0x100000>;
+			no-map;
+		};
+
+		/* Live-verified PCHM30 PIL/Subsystem reserved regions (0x6ab00000..0x78317000) */
+		camera_mem: memory@6ab00000 {
+			reg = <0x0 0x6ab00000 0x0 0x500000>;
+			no-map;
+		};
+
+		modem_mem: memory@6b000000 {
+			reg = <0x0 0x6b000000 0x0 0x8e00000>;
+			no-map;
+		};
+
+		venus_mem: memory@73e00000 {
+			reg = <0x0 0x73e00000 0x0 0x500000>;
+			no-map;
+		};
+
+		wlan_msa_mem: memory@74300000 {
+			reg = <0x0 0x74300000 0x0 0x200000>;
+			no-map;
+		};
+
+		cdsp_mem: memory@74500000 {
+			reg = <0x0 0x74500000 0x0 0x1e00000>;
+			no-map;
+		};
+
+		adsp_pil_mem: memory@76300000 {
+			reg = <0x0 0x76300000 0x0 0x2000000>;
+			no-map;
+		};
+
+		ipa_fw_mem: memory@78300000 {
+			reg = <0x0 0x78300000 0x0 0x10000>;
+			no-map;
+		};
+
+		ipa_gsi_mem: memory@78310000 {
+			reg = <0x0 0x78310000 0x0 0x5000>;
+			no-map;
+		};
+
+		gpu_mem: memory@78315000 {
+			reg = <0x0 0x78315000 0x0 0x2000>;
+			no-map;
+		};
+
+		/* Dynamic 2 MiB RMTFS shared memory buffer for MPSS modemst1/modemst2/fsg */
+		rmtfs_mem: rmtfs-mem {
+			compatible = "qcom,rmtfs-mem";
+			size = <0x0 0x200000>;
+			alloc-ranges = <0x0 0x40000000 0x0 0xc0000000>;
+			no-map;
+			qcom,client-id = <1>;
+			qcom,vmid = <15>;
+		};
+	};
+
+	vreg_vph_pwr: regulator-vph-pwr {
+		compatible = "regulator-fixed";
+		regulator-name = "vph_pwr";
+		regulator-min-microvolt = <3700000>;
+		regulator-max-microvolt = <3700000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	gpio-keys {
+		compatible = "gpio-keys";
+		pinctrl-names = "default";
+		pinctrl-0 = <&vol_down_n>;
+
+		key-volume-down {
+			label = "Volume Down";
+			linux,code = <KEY_VOLUMEDOWN>;
+			gpios = <&pm6125_gpios 5 GPIO_ACTIVE_LOW>;
+			debounce-interval = <15>;
+			linux,can-disable;
+			wakeup-source;
+		};
+	};
+
+	wcd937x: audio-codec {
+		compatible = "qcom,wcd9370-codec";
+		pinctrl-names = "default";
+		pinctrl-0 = <&wcd937x_reset_active>;
+		reset-gpios = <&tlmm 120 GPIO_ACTIVE_LOW>;
+		vdd-buck-supply = <&vreg_l14a>;
+		vdd-rxtx-supply = <&vreg_l9a>;
+		vdd-px-supply = <&vreg_l9a>;
+		vdd-mic-bias-supply = <&vreg_vph_pwr>;
+		qcom,micbias1-microvolt = <1800000>;
+		qcom,micbias2-microvolt = <2700000>;
+		qcom,micbias3-microvolt = <1800000>;
+		qcom,rx-device = <&wcd937x_rx>;
+		qcom,tx-device = <&wcd937x_tx>;
+		#sound-dai-cells = <1>;
+	};
+
+	sound: sound {
+		compatible = "qcom,sm8250-sndcard";
+		model = "OPPO-A11x-PCHM30";
+		aux-devs = <&aw87339_rcv>, <&aw87339_spk>;
+		widgets =
+			"Speaker", "Top Speaker",
+			"Speaker", "Bottom Speaker",
+			"Headphone", "Headphone Jack",
+			"Microphone", "Mic Jack",
+			"Microphone", "Main Mic",
+			"Microphone", "Sub Mic";
+		audio-routing =
+			"Top Speaker", "SpkrTop OUT",
+			"SpkrTop IN", "EAR",
+			"Bottom Speaker", "SpkrBot OUT",
+			"SpkrBot IN", "AUX",
+			"Headphone Jack", "HPHL",
+			"Headphone Jack", "HPHR",
+			"IN1_HPHL", "HPHL_OUT",
+			"IN2_HPHR", "HPHR_OUT",
+			"IN3_AUX", "AUX_OUT",
+			"AMIC1", "MIC BIAS1",
+			"AMIC1", "Main Mic",
+			"AMIC2", "MIC BIAS2",
+			"AMIC2", "Mic Jack",
+			"AMIC3", "MIC BIAS3",
+			"AMIC3", "Sub Mic",
+			"TX SWR_ADC0", "ADC1_OUTPUT",
+			"TX SWR_ADC1", "ADC2_OUTPUT",
+			"TX SWR_ADC2", "ADC3_OUTPUT";
+
+		mm1-dai-link {
+			link-name = "MultiMedia1";
+			cpu {
+				sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA1>;
+			};
+		};
+
+		mm2-dai-link {
+			link-name = "MultiMedia2";
+			cpu {
+				sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA2>;
+			};
+		};
+
+		mm3-dai-link {
+			link-name = "MultiMedia3";
+			cpu {
+				sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA3>;
+			};
+		};
+
+		wcd-playback-dai-link {
+			link-name = "WCD Playback";
+			cpu {
+				sound-dai = <&q6afedai RX_CODEC_DMA_RX_0>;
+			};
+			codec {
+				sound-dai = <&wcd937x 0>, <&swr1 0>, <&rxmacro 0>;
+			};
+			platform {
+				sound-dai = <&q6routing>;
+			};
+		};
+
+		wcd-capture-dai-link {
+			link-name = "WCD Capture";
+			cpu {
+				sound-dai = <&q6afedai TX_CODEC_DMA_TX_3>;
+			};
+			codec {
+				sound-dai = <&wcd937x 1>, <&swr2 0>, <&txmacro 0>;
+			};
+			platform {
+				sound-dai = <&q6routing>;
+			};
+		};
+
+		va-dai-link {
+			link-name = "VA Capture";
+			cpu {
+				sound-dai = <&q6afedai VA_CODEC_DMA_TX_0>;
+			};
+			codec {
+				sound-dai = <&vamacro 0>;
+			};
+			platform {
+				sound-dai = <&q6routing>;
+			};
+		};
+	};
+};
+
+/* Expand TrustZone removed_region@46200000 from 0x2d00000 to live-verified 0x3c00000 */
+&reserved_mem1 {
+	reg = <0x0 0x46200000 0x0 0x3c00000>;
+};
+
+&hsusb_phy1 {
+	vdd-supply = <&vreg_l7a>;
+	vdda-pll-supply = <&vreg_l10a>;
+	vdda-phy-dpdm-supply = <&vreg_l15a>;
+	status = "okay";
+};
+
+&pon_pwrkey {
+	status = "okay";
+};
+
+&pon_resin {
+	/* Verified against stock OPPO 19021 (0x4a4d) DTBO: RESIN is physical Volume UP, pm6125 gpio5 is Volume DOWN */
+	linux,code = <KEY_VOLUMEUP>;
+	status = "okay";
+};
+
+&pm6125_gpios {
+	vol_down_n: vol-down-n-state {
+		pins = "gpio5";
+		function = "normal";
+		power-source = <0>;
+		bias-pull-up;
+		input-enable;
+	};
+};
+
+&pm6125_rtc {
+	status = "okay";
+};
+
+&spmi_bus {
+	pmic@2 {
+		pmi632_battery: battery@4800 {
+			compatible = "oppo,pchm30-pmi632-battery";
+			reg = <0x4800>;
+			/* Live-verified from PCHM30 stock DTB (qcom,usb@1300 & qcom,chgr@1000) */
+			interrupts = <0x2 0x13 0x4 IRQ_TYPE_EDGE_BOTH>,
+				     <0x2 0x10 0x1 IRQ_TYPE_EDGE_RISING>;
+			interrupt-names = "usbin-plugin", "chg-state-change";
+			status = "okay";
+		};
+	};
+
+	pmic@3 {
+		vibrator@5700 {
+			compatible = "oppo,pchm30-pmi632-vibrator";
+			reg = <0x5700>;
+			qcom,vib-ldo-volt-uv = <3000000>;
+			status = "okay";
+		};
+	};
+};
+
+&rpm_requests {
+	regulators-0 {
+		compatible = "qcom,rpm-pm6125-regulators";
+
+		vreg_s6a: s6 {
+			/* Feeds PM8008 LDO1/LDO2 (1.2V camera VDDD, 100mV dropout); must be >= 1.352V */
+			regulator-min-microvolt = <1352000>;
+			regulator-max-microvolt = <1422000>;
+		};
+
+		vreg_l1a: l1 {
+			regulator-min-microvolt = <1200000>;
+			regulator-max-microvolt = <1256000>;
+		};
+
+		vreg_l2a: l2 {
+			regulator-min-microvolt = <1000000>;
+			regulator-max-microvolt = <1056000>;
+		};
+
+		vreg_l3a: l3 {
+			regulator-min-microvolt = <1000000>;
+			regulator-max-microvolt = <1064000>;
+		};
+
+		vreg_l4a: l4 {
+			regulator-min-microvolt = <872000>;
+			regulator-max-microvolt = <976000>;
+			regulator-allow-set-load;
+			regulator-always-on;
+		};
+
+		vreg_l5a: l5 {
+			regulator-min-microvolt = <1648000>;
+			regulator-max-microvolt = <2950000>;
+			regulator-allow-set-load;
+		};
+
+		vreg_l6a: l6 {
+			regulator-min-microvolt = <576000>;
+			regulator-max-microvolt = <656000>;
+		};
+
+		vreg_l7a: l7 {
+			regulator-min-microvolt = <872000>;
+			regulator-max-microvolt = <976000>;
+			regulator-always-on;
+		};
+
+		vreg_l8a: l8 {
+			/* Stock icnss qcom,vdd-cx-mx-config = <640000 640000>; ath10k_snoc never calls regulator_set_voltage */
+			regulator-min-microvolt = <640000>;
+			regulator-max-microvolt = <728000>;
+		};
+
+		vreg_l9a: l9 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1896000>;
+			regulator-always-on;
+		};
+
+		vreg_l10a: l10 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1896000>;
+			regulator-allow-set-load;
+			regulator-always-on;
+		};
+
+		vreg_l11a: l11 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1952000>;
+			regulator-allow-set-load;
+			regulator-always-on;
+		};
+
+		vreg_l12a: l12 {
+			/* Powers camera VIO (1.8V) + CCI I2C pull-ups; keep alive so CCI buses never float */
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1996000>;
+			regulator-always-on;
+		};
+
+		vreg_l13a: l13 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1832000>;
+		};
+
+		vreg_l14a: l14 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1904000>;
+		};
+
+		vreg_l15a: l15 {
+			regulator-min-microvolt = <3104000>;
+			regulator-max-microvolt = <3232000>;
+			regulator-always-on;
+		};
+
+		vreg_l16a: l16 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1904000>;
+			regulator-allow-set-load;
+		};
+
+		vreg_l17a: l17 {
+			/* Stock WCN3990 vdd-1.3-rfa / bt-vdd-core = 1.304V */
+			regulator-min-microvolt = <1304000>;
+			regulator-max-microvolt = <1304000>;
+			regulator-allow-set-load;
+		};
+
+		vreg_l18a: l18 {
+			regulator-min-microvolt = <1200000>;
+			regulator-max-microvolt = <1264000>;
+			regulator-allow-set-load;
+			regulator-always-on;
+		};
+
+		vreg_l19a: l19 {
+			regulator-min-microvolt = <1648000>;
+			regulator-max-microvolt = <2952000>;
+		};
+
+		vreg_l20a: l20 {
+			regulator-min-microvolt = <1648000>;
+			regulator-max-microvolt = <2952000>;
+		};
+
+		vreg_l21a: l21 {
+			regulator-min-microvolt = <2600000>;
+			regulator-max-microvolt = <2856000>;
+		};
+
+		vreg_l22a: l22 {
+			regulator-min-microvolt = <2944000>;
+			regulator-max-microvolt = <2950000>;
+			regulator-allow-set-load;
+		};
+
+		vreg_l23a: l23 {
+			/* Stock WCN3990 vdd-3.3-ch0 / bt-vdd-pa = 3.312V */
+			regulator-min-microvolt = <3312000>;
+			regulator-max-microvolt = <3312000>;
+			regulator-allow-set-load;
+		};
+
+		vreg_l24a: l24 {
+			regulator-min-microvolt = <2944000>;
+			regulator-max-microvolt = <2960000>;
+			regulator-allow-set-load;
+			regulator-always-on;
+		};
+	};
+};
+
+&dispcc {
+	status = "okay";
+};
+
+&mdss {
+	status = "okay";
+};
+
+&mdss_dsi0 {
+	vdda-supply = <&vreg_l18a>;
+	status = "okay";
+
+	panel@0 {
+		compatible = "oppo,pchm30-nt36525b-boe";
+		reg = <0>;
+		reset-gpios = <&tlmm 90 GPIO_ACTIVE_LOW>;
+		vddio-supply = <&vreg_l9a>;
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&mdss_dsi0_out>;
+			};
+		};
+	};
+};
+
+&mdss_dsi0_out {
+	remote-endpoint = <&panel_in>;
+	data-lanes = <0 1 2>;
+};
+
+&mdss_dsi0_phy {
+	status = "okay";
+};
+
+&qupv3_id_0 {
+	status = "okay";
+};
+
+&qupv3_id_1 {
+	status = "okay";
+
+	uart9: serial@4c90000 {
+		compatible = "qcom,geni-uart";
+		reg = <0x04c90000 0x4000>;
+		clocks = <&gcc 155>;
+		clock-names = "se";
+		interrupts = <GIC_SPI 312 IRQ_TYPE_LEVEL_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&bt_uart_ctsrx &bt_uart_rts &bt_uart_tx>;
+		status = "okay";
+
+		bluetooth {
+			compatible = "qcom,wcn3990-bt";
+			vddio-supply = <&vreg_l9a>;
+			vddxo-supply = <&vreg_l16a>;
+			vddrf-supply = <&vreg_l17a>;
+			vddch0-supply = <&vreg_l23a>;
+			max-speed = <3200000>;
+		};
+	};
+};
+
+&i2c1 {
+	status = "okay";
+
+	pm8008: pmic@8 {
+		compatible = "qcom,pm8008";
+		reg = <0x8>;
+		reset-gpios = <&tlmm 49 GPIO_ACTIVE_LOW>;
+		vdd-l1-l2-supply = <&vreg_s6a>;
+		vdd-l3-l4-supply = <&vreg_vph_pwr>;
+		vdd-l5-supply = <&vreg_vph_pwr>;
+		vdd-l6-supply = <&vreg_vph_pwr>;
+		vdd-l7-supply = <&vreg_vph_pwr>;
+
+		regulators {
+			pm8008_l1: ldo1 {
+				regulator-name = "pm8008_l1";
+				regulator-min-microvolt = <1056000>;
+				regulator-max-microvolt = <1200000>;
+			};
+
+			pm8008_l2: ldo2 {
+				regulator-name = "pm8008_l2";
+				regulator-min-microvolt = <1056000>;
+				regulator-max-microvolt = <1200000>;
+			};
+
+			pm8008_l3: ldo3 {
+				regulator-name = "pm8008_l3";
+				regulator-min-microvolt = <2800000>;
+				regulator-max-microvolt = <2800000>;
+			};
+
+			pm8008_l4: ldo4 {
+				regulator-name = "pm8008_l4";
+				regulator-min-microvolt = <2800000>;
+				regulator-max-microvolt = <2800000>;
+			};
+
+			pm8008_l5: ldo5 {
+				regulator-name = "pm8008_l5";
+				regulator-min-microvolt = <2800000>;
+				regulator-max-microvolt = <2800000>;
+			};
+
+			pm8008_l6: ldo6 {
+				regulator-name = "pm8008_l6";
+				regulator-min-microvolt = <2800000>;
+				regulator-max-microvolt = <3000000>;
+			};
+
+			pm8008_l7: ldo7 {
+				regulator-name = "pm8008_l7";
+				regulator-min-microvolt = <2800000>;
+				regulator-max-microvolt = <3000000>;
+			};
+		};
+	};
+
+	aw87339_rcv: audio-amp@58 {
+		compatible = "awinic,aw87339-pa";
+		reg = <0x58>;
+		reset-gpios = <&tlmm 113 GPIO_ACTIVE_HIGH>;
+		sound-name-prefix = "SpkrTop";
+		oppo,pa-role = "rcv";
+	};
+};
+
+&spi2 {
+	status = "okay";
+
+	touchscreen@0 {
+		compatible = "oppo,pchm30-nt36525b-spi";
+		reg = <0>;
+		spi-max-frequency = <12000000>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <88 IRQ_TYPE_EDGE_FALLING>;
+		reset-gpios = <&tlmm 87 GPIO_ACTIVE_LOW>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&ts_int_active &ts_reset_active>;
+		firmware-name = "tp/19021/FW_NF_NT36525B_BOE.bin";
+	};
+};
+
+&i2c7 {
+	/* Note: BOE NT36525B uses MIPI DCS 0x51 backlight (bl_ctrl_dcs) driving backlight IC PWM;
+	 * do NOT bind ti,lm3697 here since its probe pulls pmi632_gpios 6 LOW. */
+	status = "okay";
+
+	aw87339_spk: audio-amp@59 {
+		compatible = "awinic,aw87339-pa";
+		reg = <0x59>;
+		reset-gpios = <&tlmm 114 GPIO_ACTIVE_HIGH>;
+		sound-name-prefix = "SpkrBot";
+		oppo,pa-role = "spk";
+	};
+};
+
+&sdhc_2 {
+	cd-gpios = <&tlmm 98 GPIO_ACTIVE_HIGH>;
+	vmmc-supply = <&vreg_l22a>;
+	vqmmc-supply = <&vreg_l5a>;
+	no-sdio;
+	no-mmc;
+	status = "okay";
+};
+
+&tlmm {
+	/* OPPO PCHM30 (19021): TZ/XPU-protected QUP SE GPIOs (FP SPI 0..3, SE3 14..15, SE8 18..21, SE5 22..25, SE6 30..33; SE9 10..13 = BT UART9, SE7 28..29 = i2c7) */
+	gpio-reserved-ranges = <0 4>, <14 2>, <18 4>, <22 4>, <30 4>;
+
+	bt_uart_ctsrx: bt-uart-ctsrx-state {
+		pins = "gpio10", "gpio13";
+		function = "qup14";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	bt_uart_rts: bt-uart-rts-state {
+		pins = "gpio11";
+		function = "qup14";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
+
+	bt_uart_tx: bt-uart-tx-state {
+		pins = "gpio12";
+		function = "qup14";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	ts_int_active: ts-int-active-state {
+		pins = "gpio88";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	ts_reset_active: ts-reset-active-state {
+		pins = "gpio87";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cci0_default: cci0-default-state {
+		pins = "gpio37", "gpio38";
+		function = "cci_i2c";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	cci1_default: cci1-default-state {
+		pins = "gpio39", "gpio40";
+		function = "cci_i2c";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	rx_swr_active: rx-swr-active-state {
+		pins = "gpio110", "gpio111", "gpio112";
+		function = "swr_rx";
+		drive-strength = <10>;
+		bias-bus-hold;
+	};
+
+	tx_swr_active: tx-swr-active-state {
+		pins = "gpio106", "gpio107", "gpio108";
+		function = "swr_tx";
+		drive-strength = <10>;
+		bias-bus-hold;
+	};
+
+	wcd937x_reset_active: wcd937x-reset-active-state {
+		pins = "gpio120";
+		function = "gpio";
+		drive-strength = <16>;
+		bias-disable;
+	};
+
+	cam_mclk0_active: cam-mclk0-active-state {
+		pins = "gpio35";
+		function = "cam_mclk";
+		drive-strength = <6>;
+		bias-disable;
+	};
+
+	cam_mclk1_active: cam-mclk1-active-state {
+		pins = "gpio44";
+		function = "cam_mclk";
+		drive-strength = <6>;
+		bias-disable;
+	};
+
+	cam_mclk2_active: cam-mclk2-active-state {
+		pins = "gpio34";
+		function = "cam_mclk";
+		drive-strength = <6>;
+		bias-disable;
+	};
+
+	cam_rear_reset_active: cam-rear-reset-active-state {
+		pins = "gpio46";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam_rear2_reset_active: cam-rear2-reset-active-state {
+		pins = "gpio41";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam_front_reset_active: cam-front-reset-active-state {
+		pins = "gpio48";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam_mipi_mux_active: cam-mipi-mux-active-state {
+		pins = "gpio27";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-low;
+	};
+};
+
+&ufs_mem_hc {
+	vcc-supply = <&vreg_l24a>;
+	vccq2-supply = <&vreg_l11a>;
+	vcc-max-microamp = <600000>;
+	vccq2-max-microamp = <600000>;
+	vdd-hba-supply = <&vreg_l18a>;
+	/* Lock UFS clocks to full nominal/turbo rates: avoids SM6125 50MHz devfreq unsupported freq & link drops */
+	freq-table-hz = <240000000 240000000>,
+			<0 0>,
+			<0 0>,
+			<150000000 150000000>,
+			<0 0>,
+			<0 0>,
+			<0 0>,
+			<300000000 300000000>;
+	status = "okay";
+};
+
+&ufs_mem_phy {
+	vdda-phy-supply = <&vreg_l4a>;
+	vdda-pll-supply = <&vreg_l10a>;
+	status = "okay";
+};
+
+&usb3 {
+	status = "okay";
+};
+
+&usb3_dwc3 {
+	dr_mode = "peripheral";
+};
+
+/* Stage 3A: Kryo 260 CPUFreq-HW (OSM 0xf521000/0xf523000), PSCI CPUidle, QRNG, and Adreno 610 GPU */
+/ {
+	cpus {
+		idle-states {
+			entry-method = "psci";
+
+			LITTLE_CPU_SLEEP_0: cpu-sleep-0-0 {
+				compatible = "arm,idle-state";
+				idle-state-name = "silver-rail-power-collapse";
+				arm,psci-suspend-param = <0x40000003>;
+				entry-latency-us = <290>;
+				exit-latency-us = <376>;
+				min-residency-us = <1182>;
+				local-timer-stop;
+			};
+
+			BIG_CPU_SLEEP_0: cpu-sleep-1-0 {
+				compatible = "arm,idle-state";
+				idle-state-name = "gold-rail-power-collapse";
+				arm,psci-suspend-param = <0x40000003>;
+				entry-latency-us = <297>;
+				exit-latency-us = <324>;
+				min-residency-us = <1110>;
+				local-timer-stop;
+			};
+		};
+	};
+};
+
+&CPU0 {
+	qcom,freq-domain = <&cpufreq_hw 0>;
+	cpu-idle-states = <&LITTLE_CPU_SLEEP_0>;
+};
+
+&CPU1 {
+	qcom,freq-domain = <&cpufreq_hw 0>;
+	cpu-idle-states = <&LITTLE_CPU_SLEEP_0>;
+};
+
+&CPU2 {
+	qcom,freq-domain = <&cpufreq_hw 0>;
+	cpu-idle-states = <&LITTLE_CPU_SLEEP_0>;
+};
+
+&CPU3 {
+	qcom,freq-domain = <&cpufreq_hw 0>;
+	cpu-idle-states = <&LITTLE_CPU_SLEEP_0>;
+};
+
+&CPU4 {
+	qcom,freq-domain = <&cpufreq_hw 1>;
+	cpu-idle-states = <&BIG_CPU_SLEEP_0>;
+};
+
+&CPU5 {
+	qcom,freq-domain = <&cpufreq_hw 1>;
+	cpu-idle-states = <&BIG_CPU_SLEEP_0>;
+};
+
+&CPU6 {
+	qcom,freq-domain = <&cpufreq_hw 1>;
+	cpu-idle-states = <&BIG_CPU_SLEEP_0>;
+};
+
+&CPU7 {
+	qcom,freq-domain = <&cpufreq_hw 1>;
+	cpu-idle-states = <&BIG_CPU_SLEEP_0>;
+};
+
+/ {
+	smp2p-modem {
+		compatible = "qcom,smp2p";
+		qcom,smem = <435>, <428>;
+		interrupts = <GIC_SPI 70 IRQ_TYPE_EDGE_RISING>;
+		mboxes = <&apcs_glb 14>;
+		qcom,local-pid = <0>;
+		qcom,remote-pid = <1>;
+
+		modem_smp2p_out: master-kernel {
+			qcom,entry-name = "master-kernel";
+			#qcom,smem-state-cells = <1>;
+		};
+
+		modem_smp2p_in: slave-kernel {
+			qcom,entry-name = "slave-kernel";
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+	};
+
+	smp2p-adsp {
+		compatible = "qcom,smp2p";
+		qcom,smem = <443>, <429>;
+		interrupts = <GIC_SPI 393 IRQ_TYPE_EDGE_RISING>;
+		mboxes = <&apcs_glb 10>;
+		qcom,local-pid = <0>;
+		qcom,remote-pid = <2>;
+
+		adsp_smp2p_out: master-kernel {
+			qcom,entry-name = "master-kernel";
+			#qcom,smem-state-cells = <1>;
+		};
+
+		adsp_smp2p_in: slave-kernel {
+			qcom,entry-name = "slave-kernel";
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+	};
+
+	smp2p-cdsp {
+		compatible = "qcom,smp2p";
+		qcom,smem = <94>, <432>;
+		interrupts = <GIC_SPI 263 IRQ_TYPE_EDGE_RISING>;
+		mboxes = <&apcs_glb 30>;
+		qcom,local-pid = <0>;
+		qcom,remote-pid = <5>;
+
+		cdsp_smp2p_out: master-kernel {
+			qcom,entry-name = "master-kernel";
+			#qcom,smem-state-cells = <1>;
+		};
+
+		cdsp_smp2p_in: slave-kernel {
+			qcom,entry-name = "slave-kernel";
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+	};
+
+	soc@0 {
+		remoteproc_mpss: remoteproc@6080000 {
+			compatible = "qcom,sm6115-mpss-pas";
+			reg = <0x06080000 0x100>;
+			interrupts-extended = <&intc GIC_SPI 307 IRQ_TYPE_EDGE_RISING>,
+					      <&modem_smp2p_in 0 IRQ_TYPE_EDGE_RISING>,
+					      <&modem_smp2p_in 1 IRQ_TYPE_EDGE_RISING>,
+					      <&modem_smp2p_in 2 IRQ_TYPE_EDGE_RISING>,
+					      <&modem_smp2p_in 3 IRQ_TYPE_EDGE_RISING>,
+					      <&modem_smp2p_in 7 IRQ_TYPE_EDGE_RISING>;
+			interrupt-names = "wdog", "fatal", "ready", "handover",
+					  "stop-ack", "shutdown-ack";
+			clocks = <&rpmcc RPM_SMD_XO_CLK_SRC>;
+			clock-names = "xo";
+			power-domains = <&rpmpd SM6125_VDDCX>;
+			power-domain-names = "cx";
+			memory-region = <&modem_mem>;
+			qcom,smem-states = <&modem_smp2p_out 0>;
+			qcom,smem-state-names = "stop";
+			status = "okay";
+
+			glink-edge {
+				interrupts = <GIC_SPI 68 IRQ_TYPE_EDGE_RISING>;
+				label = "mpss";
+				qcom,remote-pid = <1>;
+				mboxes = <&apcs_glb 12>;
+			};
+		};
+
+		remoteproc_adsp: remoteproc@ab00000 {
+			compatible = "qcom,sm6115-adsp-pas";
+			reg = <0x0ab00000 0x100>;
+			firmware-name = "adsp_v1.mdt";
+			interrupts-extended = <&intc GIC_SPI 396 IRQ_TYPE_EDGE_RISING>,
+					      <&adsp_smp2p_in 0 IRQ_TYPE_EDGE_RISING>,
+					      <&adsp_smp2p_in 1 IRQ_TYPE_EDGE_RISING>,
+					      <&adsp_smp2p_in 2 IRQ_TYPE_EDGE_RISING>,
+					      <&adsp_smp2p_in 3 IRQ_TYPE_EDGE_RISING>;
+			interrupt-names = "wdog", "fatal", "ready", "handover", "stop-ack";
+			clocks = <&rpmcc RPM_SMD_XO_CLK_SRC>;
+			clock-names = "xo";
+			memory-region = <&adsp_pil_mem>;
+			qcom,smem-states = <&adsp_smp2p_out 0>;
+			qcom,smem-state-names = "stop";
+			status = "okay";
+
+			glink-edge {
+				interrupts = <GIC_SPI 391 IRQ_TYPE_EDGE_RISING>;
+				label = "lpass";
+				qcom,remote-pid = <2>;
+				mboxes = <&apcs_glb 8>;
+
+				apr {
+					compatible = "qcom,apr-v2";
+					qcom,glink-channels = "apr_audio_svc";
+					qcom,domain = <APR_DOMAIN_ADSP>;
+					#address-cells = <1>;
+					#size-cells = <0>;
+
+					service@3 {
+						reg = <APR_SVC_ADSP_CORE>;
+						compatible = "qcom,q6core";
+						qcom,protection-domain = "avs/audio", "msm/adsp/audio_pd";
+					};
+
+					q6afe: service@4 {
+						compatible = "qcom,q6afe";
+						reg = <APR_SVC_AFE>;
+						qcom,protection-domain = "avs/audio", "msm/adsp/audio_pd";
+
+						q6afedai: dais {
+							compatible = "qcom,q6afe-dais";
+							#address-cells = <1>;
+							#size-cells = <0>;
+							#sound-dai-cells = <1>;
+						};
+
+						q6afecc: clock-controller {
+							compatible = "qcom,q6afe-clocks";
+							#clock-cells = <2>;
+						};
+					};
+
+					q6asm: service@7 {
+						compatible = "qcom,q6asm";
+						reg = <APR_SVC_ASM>;
+						qcom,protection-domain = "avs/audio", "msm/adsp/audio_pd";
+
+						q6asmdai: dais {
+							compatible = "qcom,q6asm-dais";
+							#address-cells = <1>;
+							#size-cells = <0>;
+							#sound-dai-cells = <1>;
+							iommus = <&apps_smmu 0x41 0x0>;
+
+							dai@0 {
+								reg = <MSM_FRONTEND_DAI_MULTIMEDIA1>;
+							};
+
+							dai@1 {
+								reg = <MSM_FRONTEND_DAI_MULTIMEDIA2>;
+							};
+
+							dai@2 {
+								reg = <MSM_FRONTEND_DAI_MULTIMEDIA3>;
+							};
+						};
+					};
+
+					q6adm: service@8 {
+						compatible = "qcom,q6adm";
+						reg = <APR_SVC_ADM>;
+						qcom,protection-domain = "avs/audio", "msm/adsp/audio_pd";
+
+						q6routing: routing {
+							compatible = "qcom,q6adm-routing";
+							#sound-dai-cells = <0>;
+						};
+					};
+				};
+			};
+		};
+
+		remoteproc_cdsp: remoteproc@b300000 {
+			compatible = "qcom,sm6115-cdsp-pas";
+			reg = <0x0b300000 0x100000>;
+			interrupts-extended = <&intc GIC_SPI 265 IRQ_TYPE_EDGE_RISING>,
+					      <&cdsp_smp2p_in 0 IRQ_TYPE_EDGE_RISING>,
+					      <&cdsp_smp2p_in 1 IRQ_TYPE_EDGE_RISING>,
+					      <&cdsp_smp2p_in 2 IRQ_TYPE_EDGE_RISING>,
+					      <&cdsp_smp2p_in 3 IRQ_TYPE_EDGE_RISING>;
+			interrupt-names = "wdog", "fatal", "ready", "handover", "stop-ack";
+			clocks = <&rpmcc RPM_SMD_XO_CLK_SRC>;
+			clock-names = "xo";
+			memory-region = <&cdsp_mem>;
+			qcom,smem-states = <&cdsp_smp2p_out 0>;
+			qcom,smem-state-names = "stop";
+			status = "okay";
+
+			glink-edge {
+				interrupts = <GIC_SPI 261 IRQ_TYPE_EDGE_RISING>;
+				label = "cdsp";
+				qcom,remote-pid = <5>;
+				mboxes = <&apcs_glb 28>;
+			};
+		};
+
+		wifi: wifi@c800000 {
+			compatible = "qcom,wcn3990-wifi";
+			reg = <0x0c800000 0x800000>;
+			reg-names = "membase";
+			memory-region = <&wlan_msa_mem>;
+			interrupts = <GIC_SPI 358 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 359 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 360 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 361 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 362 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 363 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 364 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 365 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 366 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 367 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 368 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 369 IRQ_TYPE_LEVEL_HIGH>;
+			iommus = <&apps_smmu 0x80 0x1>;
+			vdd-0.8-cx-mx-supply = <&vreg_l8a>;
+			vdd-1.8-xo-supply = <&vreg_l16a>;
+			vdd-1.3-rfa-supply = <&vreg_l17a>;
+			vdd-3.3-ch0-supply = <&vreg_l23a>;
+			status = "okay";
+		};
+
+		cpufreq_hw: cpufreq@f521000 {
+			compatible = "qcom,cpufreq-hw";
+			reg = <0x0f521000 0x1000>,
+			      <0x0f523000 0x1000>;
+			reg-names = "freq-domain0", "freq-domain1";
+			clocks = <&rpmcc RPM_SMD_XO_CLK_SRC>, <&gcc GPLL0_OUT_EARLY>;
+			clock-names = "xo", "alternate";
+			#freq-domain-cells = <1>;
+			#clock-cells = <1>;
+		};
+
+		gpucc: clock-controller@5990000 {
+			compatible = "qcom,sm6125-gpucc";
+			reg = <0x05990000 0x9000>;
+			clocks = <&rpmcc RPM_SMD_XO_CLK_SRC>,
+				 <&gcc GCC_GPU_GPLL0_CLK_SRC>,
+				 <&gcc GCC_GPU_GPLL0_DIV_CLK_SRC>;
+			#clock-cells = <1>;
+			#reset-cells = <1>;
+			#power-domain-cells = <1>;
+		};
+
+		adreno_smmu: iommu@59a0000 {
+			compatible = "qcom,sm6125-smmu-500", "qcom,adreno-smmu",
+				     "qcom,smmu-500", "arm,mmu-500";
+			reg = <0x059a0000 0x10000>;
+			interrupts = <GIC_SPI 163 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 167 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 168 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 169 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 170 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 171 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 172 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 173 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 174 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&gcc GCC_GPU_MEMNOC_GFX_CLK>,
+				 <&gpucc GPU_CC_HLOS1_VOTE_GPU_SMMU_CLK>,
+				 <&gcc GCC_GPU_SNOC_DVM_GFX_CLK>;
+			clock-names = "mem", "hlos", "iface";
+			power-domains = <&gpucc GPU_CX_GDSC>;
+			#global-interrupts = <1>;
+			#iommu-cells = <2>;
+		};
+
+		gmu_wrapper: gmu@596a000 {
+			compatible = "qcom,adreno-gmu-wrapper";
+			reg = <0x0596a000 0x30000>;
+			reg-names = "gmu";
+			power-domains = <&gpucc GPU_CX_GDSC>,
+					<&gpucc GPU_GX_GDSC>;
+			power-domain-names = "cx", "gx";
+		};
+
+		gpu: gpu@5900000 {
+			compatible = "qcom,adreno-610.0", "qcom,adreno";
+			reg = <0x05900000 0x40000>,
+			      <0x0599e000 0x1000>,
+			      <0x05961000 0x800>;
+			reg-names = "kgsl_3d0_reg_memory",
+				    "cx_mem",
+				    "cx_dbgc";
+			clocks = <&gpucc GPU_CC_GX_GFX3D_CLK>,
+				 <&gpucc GPU_CC_AHB_CLK>,
+				 <&gcc GCC_BIMC_GPU_AXI_CLK>,
+				 <&gcc GCC_GPU_MEMNOC_GFX_CLK>,
+				 <&gpucc GPU_CC_CX_GMU_CLK>,
+				 <&gpucc GPU_CC_CXO_CLK>;
+			clock-names = "core",
+				      "iface",
+				      "mem_iface",
+				      "alt_mem_iface",
+				      "gmu",
+				      "xo";
+			interrupts = <GIC_SPI 177 IRQ_TYPE_LEVEL_HIGH>;
+			iommus = <&adreno_smmu 0 1>;
+			operating-points-v2 = <&gpu_opp_table>;
+			power-domains = <&rpmpd SM6125_VDDCX>;
+			qcom,gmu = <&gmu_wrapper>;
+
+			zap-shader {
+				memory-region = <&gpu_mem>;
+			};
+
+			gpu_opp_table: opp-table {
+				compatible = "operating-points-v2";
+
+				opp-320000000 {
+					opp-hz = /bits/ 64 <320000000>;
+					required-opps = <&rpmpd_opp_low_svs>;
+				};
+
+				opp-465000000 {
+					opp-hz = /bits/ 64 <465000000>;
+					required-opps = <&rpmpd_opp_svs>;
+				};
+
+				opp-600000000 {
+					opp-hz = /bits/ 64 <600000000>;
+					required-opps = <&rpmpd_opp_svs_plus>;
+				};
+
+				opp-745000000 {
+					opp-hz = /bits/ 64 <745000000>;
+					required-opps = <&rpmpd_opp_nom>;
+				};
+			};
+		};
+
+		cci: cci@5c0c000 {
+			compatible = "qcom,msm8996-cci";
+			#address-cells = <1>;
+			#size-cells = <0>;
+			reg = <0x05c0c000 0x4000>;
+			interrupts = <GIC_SPI 207 IRQ_TYPE_EDGE_RISING>;
+			power-domains = <&gcc CAMSS_TOP_GDSC>;
+			clocks = <&gcc GCC_CAMSS_TOP_AHB_CLK>,
+				 <&gcc GCC_CAMSS_CCI_AHB_CLK>,
+				 <&gcc GCC_CAMSS_CCI_CLK>;
+			clock-names = "camss_top_ahb", "cci_ahb", "cci";
+			assigned-clocks = <&gcc GCC_CAMSS_CCI_CLK_SRC>;
+			assigned-clock-rates = <37500000>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&cci0_default &cci1_default>;
+			status = "okay";
+
+			cci_i2c0: i2c-bus@0 {
+				reg = <0>;
+				clock-frequency = <400000>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+			};
+
+			cci_i2c1: i2c-bus@1 {
+				reg = <1>;
+				clock-frequency = <400000>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				hi846: camera@22 {
+					compatible = "hynix,hi846";
+					reg = <0x22>;
+					pinctrl-names = "default";
+					pinctrl-0 = <&cam_mclk1_active &cam_rear2_reset_active &cam_mipi_mux_active>;
+					/* SM6125 hardware MCLK map (verified from stock-dtbo): GPIO34=MCLK0, GPIO35=MCLK1, GPIO36=MCLK2, GPIO44=MCLK3 */
+					clocks = <&gcc GCC_CAMSS_MCLK3_CLK>;
+					assigned-clocks = <&gcc GCC_CAMSS_MCLK3_CLK_SRC>;
+					assigned-clock-rates = <24000000>;
+					vddio-supply = <&vreg_l12a>;
+					vdda-supply = <&pm8008_l4>;
+					vddd-supply = <&pm8008_l2>;
+					reset-gpios = <&tlmm 41 GPIO_ACTIVE_LOW>;
+					mipisel-gpios = <&tlmm 27 GPIO_ACTIVE_HIGH>;
+					rotation = <90>;
+					orientation = <1>;
+
+					port {
+						hi846_ep: endpoint {
+							remote-endpoint = <&csiphy0_ep>;
+							data-lanes = <0 1 2 3>;
+							link-frequencies = /bits/ 64 <80000000 200000000>;
+						};
+					};
+				};
+
+				s5k3p9sp: camera@10 {
+					compatible = "samsung,s5k3p9sp";
+					reg = <0x10>;
+					pinctrl-names = "default";
+					pinctrl-0 = <&cam_mclk2_active &cam_front_reset_active>;
+					/* Stock DTBO qcom,camera@1 (Front 16MP S5K3P9SP): GPIO34=MCLK0, GPIO48=RESET, GPIO27=MIPISEL HIGH */
+					clocks = <&gcc GCC_CAMSS_MCLK0_CLK>;
+					assigned-clocks = <&gcc GCC_CAMSS_MCLK0_CLK_SRC>;
+					assigned-clock-rates = <24000000>;
+					vddio-supply = <&vreg_l12a>;
+					vdda-supply = <&pm8008_l4>;
+					vddd-supply = <&pm8008_l2>;
+					reset-gpios = <&tlmm 48 GPIO_ACTIVE_LOW>;
+					mipisel-gpios = <&tlmm 27 GPIO_ACTIVE_HIGH>;
+					rotation = <270>;
+					orientation = <0>;
+
+					port {
+						s5k3p9sp_ep: endpoint {
+							remote-endpoint = <&csiphy0_ep1>;
+							data-lanes = <0 1 2 3>;
+							link-frequencies = /bits/ 64 <276000000>;
+						};
+					};
+				};
+			};
+		};
+
+		camss: camss@5c00000 {
+			compatible = "qcom,sdm660-camss";
+			reg = <0x01628000 0x1000>,
+			      <0x05c00120 0x4>,
+			      <0x01629000 0x1000>,
+			      <0x05c00124 0x4>,
+			      <0x0162a000 0x1000>,
+			      <0x05c00128 0x4>,
+			      <0x05c30000 0x400>,
+			      <0x05c30400 0x400>,
+			      <0x05c30800 0x400>,
+			      <0x05c30c00 0x400>,
+			      <0x05c31000 0xc00>,
+			      <0x05c00020 0x10>,
+			      <0x05c10000 0x4000>,
+			      <0x05c14000 0x4000>;
+			reg-names = "csiphy0",
+				    "csiphy0_clk_mux",
+				    "csiphy1",
+				    "csiphy1_clk_mux",
+				    "csiphy2",
+				    "csiphy2_clk_mux",
+				    "csid0",
+				    "csid1",
+				    "csid2",
+				    "csid3",
+				    "ispif",
+				    "csi_clk_mux",
+				    "vfe0",
+				    "vfe1";
+			interrupts = <GIC_SPI 72 IRQ_TYPE_EDGE_RISING>,
+				     <GIC_SPI 73 IRQ_TYPE_EDGE_RISING>,
+				     <GIC_SPI 74 IRQ_TYPE_EDGE_RISING>,
+				     <GIC_SPI 208 IRQ_TYPE_EDGE_RISING>,
+				     <GIC_SPI 209 IRQ_TYPE_EDGE_RISING>,
+				     <GIC_SPI 210 IRQ_TYPE_EDGE_RISING>,
+				     <GIC_SPI 211 IRQ_TYPE_EDGE_RISING>,
+				     <GIC_SPI 212 IRQ_TYPE_EDGE_RISING>,
+				     <GIC_SPI 214 IRQ_TYPE_EDGE_RISING>,
+				     <GIC_SPI 215 IRQ_TYPE_EDGE_RISING>;
+			interrupt-names = "csiphy0",
+					  "csiphy1",
+					  "csiphy2",
+					  "csid0",
+					  "csid1",
+					  "csid2",
+					  "csid3",
+					  "ispif",
+					  "vfe0",
+					  "vfe1";
+			power-domains = <&gcc CAMSS_VFE0_GDSC>,
+					<&gcc CAMSS_VFE1_GDSC>,
+					<&gcc CAMSS_TOP_GDSC>;
+			power-domain-names = "vfe0", "vfe1", "top";
+			clocks = <&gcc GCC_CAMSS_TOP_AHB_CLK>,
+				 <&gcc GCC_CAMSS_ISPIF_AHB_CLK>,
+				 <&gcc GCC_CAMERA_AHB_CLK>,
+				 <&gcc GCC_CAMSS_CSI0_AHB_CLK>,
+				 <&gcc GCC_CAMSS_CSI0_CLK>,
+				 <&gcc GCC_CAMSS_CSIPHY0_CLK>,
+				 <&gcc GCC_CAMSS_CSI0PIX_CLK>,
+				 <&gcc GCC_CAMSS_CSI0RDI_CLK>,
+				 <&gcc GCC_CAMSS_CPHY_CSID0_CLK>,
+				 <&gcc GCC_CAMSS_CSI1_AHB_CLK>,
+				 <&gcc GCC_CAMSS_CSI1_CLK>,
+				 <&gcc GCC_CAMSS_CSIPHY1_CLK>,
+				 <&gcc GCC_CAMSS_CSI1PIX_CLK>,
+				 <&gcc GCC_CAMSS_CSI1RDI_CLK>,
+				 <&gcc GCC_CAMSS_CPHY_CSID1_CLK>,
+				 <&gcc GCC_CAMSS_CSI2_AHB_CLK>,
+				 <&gcc GCC_CAMSS_CSI2_CLK>,
+				 <&gcc GCC_CAMSS_CSIPHY2_CLK>,
+				 <&gcc GCC_CAMSS_CSI2PIX_CLK>,
+				 <&gcc GCC_CAMSS_CSI2RDI_CLK>,
+				 <&gcc GCC_CAMSS_CPHY_CSID2_CLK>,
+				 <&gcc GCC_CAMSS_CSI3_AHB_CLK>,
+				 <&gcc GCC_CAMSS_CSI3_CLK>,
+				 <&gcc GCC_CAMSS_CSIPHY2_CLK>,
+				 <&gcc GCC_CAMSS_CSI3PIX_CLK>,
+				 <&gcc GCC_CAMSS_CSI3RDI_CLK>,
+				 <&gcc GCC_CAMSS_CPHY_CSID3_CLK>,
+				 <&gcc GCC_CAMSS_CSI0PHYTIMER_CLK>,
+				 <&gcc GCC_CAMSS_CSI1PHYTIMER_CLK>,
+				 <&gcc GCC_CAMSS_CSI2PHYTIMER_CLK>,
+				 <&gcc GCC_AHB2PHY_CSI_CLK>,
+				 <&gcc GCC_CAMSS_THROTTLE_RT_AXI_CLK>,
+				 <&gcc GCC_CAMSS_VFE0_CLK>,
+				 <&gcc GCC_CAMSS_CSI_VFE0_CLK>,
+				 <&gcc GCC_CAMSS_VFE_VBIF_AHB_CLK>,
+				 <&gcc GCC_CAMSS_VFE0_AHB_CLK>,
+				 <&gcc GCC_CAMSS_VFE_VBIF_AXI_CLK>,
+				 <&gcc GCC_CAMSS_VFE0_STREAM_CLK>,
+				 <&gcc GCC_CAMSS_VFE1_CLK>,
+				 <&gcc GCC_CAMSS_CSI_VFE1_CLK>,
+				 <&gcc GCC_CAMSS_VFE1_AHB_CLK>,
+				 <&gcc GCC_CAMSS_VFE1_STREAM_CLK>;
+			clock-names = "top_ahb",
+				      "ispif_ahb",
+				      "ahb",
+				      "csi0_ahb",
+				      "csi0",
+				      "csi0_phy",
+				      "csi0_pix",
+				      "csi0_rdi",
+				      "cphy_csid0",
+				      "csi1_ahb",
+				      "csi1",
+				      "csi1_phy",
+				      "csi1_pix",
+				      "csi1_rdi",
+				      "cphy_csid1",
+				      "csi2_ahb",
+				      "csi2",
+				      "csi2_phy",
+				      "csi2_pix",
+				      "csi2_rdi",
+				      "cphy_csid2",
+				      "csi3_ahb",
+				      "csi3",
+				      "csi3_phy",
+				      "csi3_pix",
+				      "csi3_rdi",
+				      "cphy_csid3",
+				      "csiphy0_timer",
+				      "csiphy1_timer",
+				      "csiphy2_timer",
+				      "csiphy_ahb2crif",
+				      "throttle_axi",
+				      "vfe0",
+				      "csi_vfe0",
+				      "vfe_ahb",
+				      "vfe0_ahb",
+				      "vfe_axi",
+				      "vfe0_stream",
+				      "vfe1",
+				      "csi_vfe1",
+				      "vfe1_ahb",
+				      "vfe1_stream";
+			assigned-clocks = <&gcc GCC_CAMSS_AHB_CLK_SRC>,
+					  <&gcc GCC_CAMSS_CSIPHY_CLK_SRC>,
+					  <&gcc GCC_CAMSS_CSI0PHYTIMER_CLK_SRC>,
+					  <&gcc GCC_CAMSS_CSI1PHYTIMER_CLK_SRC>,
+					  <&gcc GCC_CAMSS_CSI2PHYTIMER_CLK_SRC>;
+			assigned-clock-rates = <80000000>, <200000000>,
+					       <268800000>, <268800000>, <268800000>;
+			vdda-supply = <&vreg_l18a>;
+			vdd_sec-supply = <&vreg_l18a>;
+			iommus = <&apps_smmu 0x420 0x0>, <&apps_smmu 0x421 0x2>;
+			status = "okay";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				port@0 {
+					reg = <0>;
+					#address-cells = <1>;
+					#size-cells = <0>;
+
+					csiphy0_ep: endpoint@0 {
+						reg = <0>;
+						clock-lanes = <7>;
+						data-lanes = <0 1 2 3>;
+						remote-endpoint = <&hi846_ep>;
+					};
+
+					csiphy0_ep1: endpoint@1 {
+						reg = <1>;
+						clock-lanes = <7>;
+						data-lanes = <0 1 2 3>;
+						remote-endpoint = <&s5k3p9sp_ep>;
+					};
+				};
+			};
+		};
+
+		vamacro: codec@a4a0000 {
+			compatible = "qcom,sm8250-lpass-va-macro";
+			reg = <0x0a4a0000 0x1000>;
+			clocks = <&q6afecc LPASS_CLK_ID_TX_CORE_MCLK LPASS_CLK_ATTRIBUTE_COUPLE_NO>;
+			clock-names = "mclk";
+			vdd-micb-supply = <&vreg_vph_pwr>;
+			qcom,dmic-sample-rate = <2400000>;
+			#clock-cells = <0>;
+			clock-output-names = "fsgen";
+			#sound-dai-cells = <1>;
+		};
+
+		rxmacro: codec@a440000 {
+			compatible = "qcom,sm8250-lpass-rx-macro";
+			reg = <0x0a440000 0x1000>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&rx_swr_active>;
+			clocks = <&q6afecc LPASS_CLK_ID_TX_CORE_MCLK LPASS_CLK_ATTRIBUTE_COUPLE_NO>,
+				 <&q6afecc LPASS_CLK_ID_TX_CORE_NPL_MCLK LPASS_CLK_ATTRIBUTE_COUPLE_NO>,
+				 <&vamacro>;
+			clock-names = "mclk", "npl", "fsgen";
+			#clock-cells = <0>;
+			clock-output-names = "mclk";
+			#sound-dai-cells = <1>;
+		};
+
+		swr1: soundwire@a450000 {
+			compatible = "qcom,soundwire-v1.5.1";
+			reg = <0x0a450000 0x2000>;
+			interrupts = <GIC_SPI 188 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&rxmacro>;
+			clock-names = "iface";
+			label = "RX";
+			qcom,din-ports = <0>;
+			qcom,dout-ports = <5>;
+			qcom,ports-sinterval-low =	/bits/ 8 <0x03 0x1f 0x1f 0x07 0x00>;
+			qcom,ports-offset1 =		/bits/ 8 <0x00 0x00 0x0b 0x01 0x00>;
+			qcom,ports-offset2 =		/bits/ 8 <0x00 0x00 0x0b 0x00 0x00>;
+			qcom,ports-hstart =		/bits/ 8 <0xff 0x03 0xff 0xff 0xff>;
+			qcom,ports-hstop =		/bits/ 8 <0xff 0x06 0xff 0xff 0xff>;
+			qcom,ports-word-length =	/bits/ 8 <0x01 0x07 0x04 0xff 0xff>;
+			qcom,ports-block-pack-mode =	/bits/ 8 <0xff 0x00 0x01 0xff 0xff>;
+			qcom,ports-lane-control =	/bits/ 8 <0x01 0x00 0x00 0x00 0x00>;
+			qcom,ports-block-group-count =	/bits/ 8 <0xff 0xff 0xff 0xff 0x00>;
+			#sound-dai-cells = <1>;
+			#address-cells = <2>;
+			#size-cells = <0>;
+
+			wcd937x_rx: codec@0,4 {
+				compatible = "sdw20217010a00";
+				reg = <0 4>;
+				qcom,rx-port-mapping = <1 2 3 4 5>;
+			};
+		};
+
+		txmacro: codec@a460000 {
+			compatible = "qcom,sm8250-lpass-tx-macro";
+			reg = <0x0a460000 0x1000>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&tx_swr_active>;
+			clocks = <&q6afecc LPASS_CLK_ID_TX_CORE_MCLK LPASS_CLK_ATTRIBUTE_COUPLE_NO>,
+				 <&q6afecc LPASS_CLK_ID_TX_CORE_NPL_MCLK LPASS_CLK_ATTRIBUTE_COUPLE_NO>,
+				 <&vamacro>;
+			clock-names = "mclk", "npl", "fsgen";
+			#clock-cells = <0>;
+			clock-output-names = "mclk";
+			#sound-dai-cells = <1>;
+		};
+
+		swr2: soundwire@a470000 {
+			compatible = "qcom,soundwire-v1.5.1";
+			reg = <0x0a470000 0x2000>;
+			interrupts = <GIC_SPI 184 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "core";
+			clocks = <&txmacro>;
+			clock-names = "iface";
+			label = "TX";
+			qcom,din-ports = <5>;
+			qcom,dout-ports = <0>;
+			qcom,ports-sinterval-low =	/bits/ 8 <0xff 0x01 0x01 0x03 0x03>;
+			qcom,ports-offset1 =		/bits/ 8 <0xff 0x01 0x00 0x02 0x00>;
+			qcom,ports-offset2 =		/bits/ 8 <0xff 0x00 0x00 0x00 0x00>;
+			qcom,ports-block-pack-mode =	/bits/ 8 <0xff 0xff 0xff 0xff 0xff>;
+			qcom,ports-hstart =		/bits/ 8 <0xff 0xff 0xff 0xff 0xff>;
+			qcom,ports-hstop =		/bits/ 8 <0xff 0xff 0xff 0xff 0xff>;
+			qcom,ports-word-length =	/bits/ 8 <0xff 0xff 0xff 0xff 0xff>;
+			qcom,ports-block-group-count =	/bits/ 8 <0xff 0xff 0xff 0xff 0xff>;
+			qcom,ports-lane-control =	/bits/ 8 <0xff 0x00 0x01 0x00 0x01>;
+			#sound-dai-cells = <1>;
+			#address-cells = <2>;
+			#size-cells = <0>;
+
+			wcd937x_tx: codec@0,3 {
+				compatible = "sdw20217010a00";
+				reg = <0 3>;
+				qcom,tx-port-mapping = <2 3 4 5>;
+			};
+		};
+	};
+};

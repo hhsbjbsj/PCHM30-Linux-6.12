@@ -1,0 +1,191 @@
+diff --git a/services/camera/braun/src/camera.rs b/services/camera/braun/src/camera.rs
+index 892470f..3898586 100644
+--- a/services/camera/braun/src/camera.rs
++++ b/services/camera/braun/src/camera.rs
+@@ -31,7 +31,8 @@ pub enum Pipeline {
+     MtkSeninf { camsv: String, video: String },
+ }
+ 
+-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
++#[serde(rename_all = "lowercase")]
+ pub enum Facing {
+     Front,
+     Back,
+@@ -530,6 +531,10 @@ fn clockwise(correction: u32) -> u32 {
+ }
+ 
+ fn calibrate(camera: &mut Camera, calibration: &Calibration) {
++    if let Some(facing) = calibration.facing {
++        camera.facing = facing;
++        camera.mirror = facing == Facing::Front;
++    }
+     camera.role = calibration.role;
+     camera.zoom = calibration
+         .zoom
+diff --git a/services/camera/braun/src/device.rs b/services/camera/braun/src/device.rs
+index d541e38..38c665b 100644
+--- a/services/camera/braun/src/device.rs
++++ b/services/camera/braun/src/device.rs
+@@ -10,18 +10,20 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+ use std::sync::Arc;
+ 
+ use crate::camera::{Camera, Pipeline};
+-use crate::media::Graph;
++use crate::media::{ENT_F_CAM_SENSOR, Graph};
+ use crate::v4l2::{
+     self, Buffer, ExportBuffer, Format, PixFormatMplane, Plane, RequestBuffers, cid, ioctl,
+ };
+ 
+ const CSID: &str = "msm_csid0";
++const ISPIF: &str = "msm_ispif0";
+ const RDI: &str = "msm_vfe0_rdi0";
+ const VIDEO: &str = "msm_vfe0_video0";
+-/// The most CSIPHYs and CSIDs a camss SoC has; links to the ones a graph
+-/// lacks are off already.
++/// The most CSIPHYs, CSIDs and ISPIFs a camss SoC has; links to the ones a
++/// graph lacks are off already.
+ const CSIPHYS: u32 = 8;
+ const CSIDS: u32 = 5;
++const ISPIFS: u32 = 4;
+ /// Buffers queued to the video node.
+ const BUFFERS: u32 = 4;
+ 
+@@ -81,14 +83,35 @@ impl Device {
+         let sensor = graph.node(&camera.entity)?;
+         let (video, pixelformat, min_stride, req_flags) = match &camera.pipeline {
+             Pipeline::QcomCamss => {
++                // Support shared CSIPHY MIPI mux (e.g. SM6125 PCHM30 where front & rear share msm_csiphy0)
++                for other in &graph.entities {
++                    if other.function == ENT_F_CAM_SENSOR && other.name != camera.entity {
++                        graph.link(&other.name, 0, &camera.phy, 0, false)?;
++                    }
++                }
++                graph.link(&camera.entity, 0, &camera.phy, 0, true)?;
++
+                 for index in 0..CSIPHYS {
+                     graph.link(&format!("msm_csiphy{index}"), 1, CSID, 0, false)?;
+                 }
+-                for index in 1..CSIDS {
+-                    graph.link(&format!("msm_csid{index}"), 1, RDI, 0, false)?;
++                let has_ispif = graph.entity(ISPIF).is_ok();
++                if has_ispif {
++                    for index in 0..CSIDS {
++                        graph.link(&format!("msm_csid{index}"), 1, ISPIF, 0, false)?;
++                    }
++                    for index in 0..ISPIFS {
++                        graph.link(&format!("msm_ispif{index}"), 1, RDI, 0, false)?;
++                    }
++                    graph.link(&camera.phy, 1, CSID, 0, true)?;
++                    graph.link(CSID, 1, ISPIF, 0, true)?;
++                    graph.link(ISPIF, 1, RDI, 0, true)?;
++                } else {
++                    for index in 1..CSIDS {
++                        graph.link(&format!("msm_csid{index}"), 1, RDI, 0, false)?;
++                    }
++                    graph.link(&camera.phy, 1, CSID, 0, true)?;
++                    graph.link(CSID, 1, RDI, 0, true)?;
+                 }
+-                graph.link(&camera.phy, 1, CSID, 0, true)?;
+-                graph.link(CSID, 1, RDI, 0, true)?;
+ 
+                 format(&sensor, 0)?;
+                 let phy = graph.node(&camera.phy)?;
+@@ -97,6 +120,11 @@ impl Device {
+                 let csid = graph.node(CSID)?;
+                 format(&csid, 0)?;
+                 format(&csid, 1)?;
++                if has_ispif {
++                    let ispif = graph.node(ISPIF)?;
++                    format(&ispif, 0)?;
++                    format(&ispif, 1)?;
++                }
+                 let rdi = graph.node(RDI)?;
+                 format(&rdi, 0)?;
+                 format(&rdi, 1)?;
+diff --git a/services/camera/braun/src/media.rs b/services/camera/braun/src/media.rs
+index 4cd08b4..d08d1d9 100644
+--- a/services/camera/braun/src/media.rs
++++ b/services/camera/braun/src/media.rs
+@@ -15,6 +15,7 @@ pub const ENT_F_CAM_SENSOR: u32 = 0x0002_0001;
+ pub const ENT_F_LENS: u32 = 0x0002_0003;
+ 
+ const LNK_FL_ENABLED: u32 = 1;
++const LNK_FL_IMMUTABLE: u32 = 2;
+ const LNK_FL_LINK_TYPE: u32 = 0xf << 28;
+ const LNK_FL_DATA_LINK: u32 = 0;
+ const LNK_FL_INTERFACE_LINK: u32 = 1 << 28;
+@@ -126,6 +127,7 @@ pub struct Entity {
+ struct Pad {
+     id: u32,
+     entity: u32,
++    index: u16,
+     sink: bool,
+ }
+ 
+@@ -245,6 +247,7 @@ impl Graph {
+                 .map(|pad| Pad {
+                     id: pad.id,
+                     entity: pad.entity_id,
++                    index: pad.index as u16,
+                     sink: pad.flags & PAD_FL_SINK != 0,
+                 })
+                 .collect(),
+@@ -326,6 +329,23 @@ impl Graph {
+                 Ok(())
+             };
+         };
++        // If this link is immutable in the graph, leave it as the kernel set it.
++        if let Some(existing) = self.links.iter().find(|link| {
++            link.flags & LNK_FL_LINK_TYPE == LNK_FL_DATA_LINK
++                && self
++                    .pad(link.source)
++                    .is_some_and(|p| p.entity == source.id && p.index == source_pad)
++                && self
++                    .pad(link.sink)
++                    .is_some_and(|p| p.entity == sink.id && p.index == sink_pad)
++        }) {
++            if existing.flags & LNK_FL_IMMUTABLE != 0 {
++                let is_on = existing.flags & LNK_FL_ENABLED != 0;
++                if is_on == on || !on {
++                    return Ok(());
++                }
++            }
++        }
+         let mut desc = LinkDesc {
+             source: PadDesc {
+                 entity: source.id,
+diff --git a/services/camera/braun/src/profile.rs b/services/camera/braun/src/profile.rs
+index 0ebd514..4965606 100644
+--- a/services/camera/braun/src/profile.rs
++++ b/services/camera/braun/src/profile.rs
+@@ -15,7 +15,7 @@ use std::path::Path;
+ 
+ use serde::Deserialize;
+ 
+-use crate::camera::{Ccm, Colour, LocusPoint, Role, SHADING_NODES, Shading};
++use crate::camera::{Ccm, Colour, Facing, LocusPoint, Role, SHADING_NODES, Shading};
+ 
+ pub const SENSORS: &str = "/usr/share/braun/sensors";
+ pub const CALIBRATION: &str = "/etc/braun";
+@@ -46,6 +46,7 @@ pub struct GainModel {
+ #[derive(Debug, Default, Deserialize)]
+ #[serde(deny_unknown_fields)]
+ pub struct Calibration {
++    pub facing: Option<Facing>,
+     pub role: Option<Role>,
+     /// The zoom at which the main camera shows what this one does: 0.6 for
+     /// an ultrawide that sees as far around as the main camera at 0.6x.
+diff --git a/services/camera/braun/src/v4l2.rs b/services/camera/braun/src/v4l2.rs
+index a9dfdd3..a371693 100644
+--- a/services/camera/braun/src/v4l2.rs
++++ b/services/camera/braun/src/v4l2.rs
+@@ -25,7 +25,7 @@ pub fn ioctl<T>(file: &File, request: libc::c_ulong, arg: &mut T) -> io::Result<
+     loop {
+         // SAFETY: `arg` is the request's argument struct, laid out as the
+         // kernel's, and lives across the call.
+-        let result = unsafe { libc::ioctl(file.as_raw_fd(), request, arg as *mut T) };
++        let result = unsafe { libc::ioctl(file.as_raw_fd(), request as _, arg as *mut T) };
+         if result >= 0 {
+             return Ok(());
+         }

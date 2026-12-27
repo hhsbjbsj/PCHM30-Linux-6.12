@@ -1,0 +1,4 @@
+# OPPO A11x (PCHM30 / SM6125) 16MP Front Camera (Samsung S5K3P9SP)
+facing = "front"
+role = "main"
+rotation = 270

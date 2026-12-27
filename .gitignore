@@ -1,0 +1,14 @@
+# Build outputs & archives
+target/
+*.img
+*.img.zst
+*.zip
+*.tar.gz
+*.tar.zst
+out_boot/
+out_rootfs/
+reports/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

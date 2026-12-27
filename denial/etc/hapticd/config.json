@@ -1,0 +1,10 @@
+{
+  "default_device": "builtin",
+  "devices": [
+    {
+      "name": "builtin",
+      "kind": "sysfs_led",
+      "path": "/sys/class/leds/vibrator"
+    }
+  ]
+}
